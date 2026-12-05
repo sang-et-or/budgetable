@@ -232,8 +232,10 @@
     let b = 0;
     if (estGourmand(rec)) b += (hiver ? 1.2 : 0) + (enfants ? 1.8 : 0) + (enfants && hiver ? 0.6 : 0) + (enfants && rec.tags.includes('enfants') ? 0.6 : 0);
     else if (estSage(rec)) b -= (enfants ? 2.4 : 0) + (hiver ? 0.6 : 0);
-    const leger = (p.objectifs || []).includes('perte') || (p.envie && p.envie.leger);
-    return leger ? b * 0.35 : b;
+    const leger = (p.objectifs || []).includes('perte') || !!p.coach || (p.envie && p.envie.leger);
+    // objectif minceur : sans enfants, le bonus reste discret ; avec des enfants, les plats restent gourmands pour toute la famille
+    // (l'assiette de l'adulte est allégée à part : moins de féculents et de fromage, plus de légumes)
+    return leger ? b * (enfants ? 0.9 : 0.35) : b;
   }
   const bonusSaison = (rec) => { const s = saisonRecette(rec); return Math.min(1.6, s.dans.length * 0.8) - s.hors.length * 1.6; };
   /** Les idées de saison gardées par l'utilisateur entrent dans les menus proposés. */
@@ -683,7 +685,7 @@
   }
   function score(rec, p, ctx, r) {
     let s = r() * 3;
-    s += bonusCoach(rec, p) * 1.6;
+    s += bonusCoach(rec, p) * (p.foyer.enfants.length ? 0.8 : 1.6); // en famille, le coach ne doit pas transformer le repas de tous en plat minceur
     s += rec.perso ? Math.max(0, bonusSaison(rec)) : bonusSaison(rec) + bonusStyleSaison(rec);
     if (p.cuisines.includes(rec.cuisine)) s += 1.5;
     s += bonusMateriel(rec, p, ctx);

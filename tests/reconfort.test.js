@@ -34,12 +34,14 @@ test('été sans enfants : pas de bonus gourmand', () => {
   assert.strictEqual(E.bonusGourmand(E.REC['rf-lasagnes-bolo'], p), 0);
   E.definirMois(null);
 });
-test('objectif perte de poids : le bonus gourmand est fortement atténué', () => {
+test('objectif perte de poids : bonus atténué sans enfants, mais les repas de famille restent gourmands', () => {
   E.definirMois(1);
-  const p = famille(), pp = famille(); pp.objectifs = ['perte'];
-  const b = E.bonusGourmand(E.REC['rf-lasagnes-bolo'], p), bp = E.bonusGourmand(E.REC['rf-lasagnes-bolo'], pp);
-  assert.ok(b > 3 && bp < b / 2, b + ' / ' + bp);
+  const seul = E.profilParDefaut(), seulP = E.profilParDefaut(); seulP.objectifs = ['perte'];
+  const b = E.bonusGourmand(E.REC['rf-lasagnes-bolo'], seul), bp = E.bonusGourmand(E.REC['rf-lasagnes-bolo'], seulP);
+  assert.ok(b > 1 && bp < b / 2, b + ' / ' + bp);
   E.definirMois(null);
+  const fam = famille(); fam.objectifs = ['perte']; fam.coach = 'minceur';
+  assert.ok(part(fam, 12).g >= 0.5, 'famille avec objectif minceur : ' + part(fam, 12).g);
 });
 test('d’une semaine à l’autre, les plats gourmands tournent', () => {
   E.definirMois(12);
