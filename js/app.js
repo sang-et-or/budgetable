@@ -126,7 +126,8 @@
     E.ajouterIngredients([].concat(G ? G.INGREDIENTS : [], Sa ? Sa.INGREDIENTS : [], extra ? extra.INGREDIENTS : [], PD ? PD.INGREDIENTS : []));
     if (window.Nutrition) for (const src of [Sa && Sa.NUTRITION, extra && extra.NUTRITION, PD && PD.NUTRITION]) for (const [k, v] of Object.entries(src || {})) if (!window.Nutrition.TABLE[k]) window.Nutrition.TABLE[k] = v;
     if (extra && window.Saisie && window.Saisie.etendre) window.Saisie.etendre(extra.MOTS, extra.Q);
-    if (window.AirFryer && E.ajouterRecettes) E.ajouterRecettes(window.AirFryer.INGREDIENTS, window.AirFryer.RECETTES);   // recettes air fryer : proposées si « Friteuse à air » est cochée
+    if (window.AirFryer && E.ajouterRecettes) E.ajouterRecettes(window.AirFryer.INGREDIENTS, window.AirFryer.RECETTES);
+    if (window.Reconfort && E.ajouterRecettes) E.ajouterRecettes(window.Reconfort.INGREDIENTS, window.Reconfort.RECETTES);   // plats gourmands en famille   // recettes air fryer : proposées si « Friteuse à air » est cochée
     if (PD && window.Saisie && window.Saisie.etendre) window.Saisie.etendre(PD.MOTS, { graines_chia: 10, muesli: 50, proteine_poudre: 25 });
   })();
   /** Recettes disparues (renommées ou retirées par une mise à jour) dans la semaine enregistrée : remplacées par une
@@ -2783,7 +2784,7 @@
   }
   // filtre « Air fryer » : on montre ces recettes même si « Friteuse à air » n'est pas cochée dans le profil
   const profilFiltreChoix = (p) => (choix && choix.filtre === 'airfryer' && !p.equipement.includes('airfryer') ? { ...p, equipement: p.equipement.concat('airfryer') } : p);
-  const FILTRES_CHOIX = [['', 'Toutes les idées'], ['saison', '🍂 De saison'], ['chaud', '🍲 Plat chaud'], ['rapide', '⏱ Rapide (20 min)'], ['pascher', '💶 Petit prix'], ['leger', '🥗 Léger'], ['vege', '🌱 Végétarien'], ['airfryer', '🍟 Air fryer'], ['favoris', '⭐ Mes favoris']];
+  const FILTRES_CHOIX = [['', 'Toutes les idées'], ['saison', '🍂 De saison'], ['chaud', '🍲 Plat chaud'], ['gourmand', '🧀 Gourmand'], ['rapide', '⏱ Rapide (20 min)'], ['pascher', '💶 Petit prix'], ['leger', '🥗 Léger'], ['vege', '🌱 Végétarien'], ['airfryer', '🍟 Air fryer'], ['favoris', '⭐ Mes favoris']];
   function vueChoix() {
     if (!choix || !S.plan) return '';
     const m = S.plan.jours[choix.jour][choix.slot];

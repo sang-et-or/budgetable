@@ -217,6 +217,24 @@
     if (sc === 'chaude') return st === 'frais' ? 2.2 : st === 'chaud' ? (rec.modele === 'veloute' || /soupe|potee|mijot|pot-au-feu|choucroute|cassoulet|raclette|tartiflette/.test(norm(rec.nom)) ? -3 : -1) : 0;
     return 0;
   }
+  /* plats gourmands : mis en avant l'hiver et quand il y a des enfants ; les plats « sages » (tofu, quinoa, dahl, bowl,
+   * papillote, poêlées de légumineuses) reculent quand il y a des enfants. Atténué si la personne veut perdre du poids
+   * ou a demandé plus léger. */
+  const NOM_GOURMAND = /gratin|lasagne|hachis|parmentier|tartiflette|croziflette|raclette|croque|pizza|burger|quiche|tarte |carbonara|bolognaise|boulette|cordon|escalope|nugget|frite|coquillette|fajita|taco|enchilada|crepe|galette|cheese|gnocchi|cannelloni|feuillete|hot-dog|aligot|cassoulet|choucroute|blanquette|bourguignon|roti|chili|puree|pot-au-feu|risotto|brandade|endives au jambon|farcie|croquette|pane|fondue|polenta|cremeu|a la creme|sauce creme|fromage/;
+  const NOM_SAGE = /tofu|quinoa|dahl|lentilles corail|papillote|vapeur|^bowl|^salade|boulgour|^taboule/;
+  const LEGUMES_SECS = new Set(['lentilles_corail', 'lentilles_vertes', 'lentilles_cuites', 'pois_chiches', 'haricots_rouges', 'haricots_blancs', 'haricots_coco', 'pois_casses', 'tofu', 'edamame', 'steak_vegetal']);
+  // (les plats composés automatiquement — poêlées, pâtes, currys… — ne comptent que par leur famille : gratin, quiche, pizza)
+  const estGourmand = (rec) => !!rec.reconfort || ['gratin', 'quiche', 'pizza'].includes(rec.modele) || (['maison', 'perso'].includes(rec.modele) || rec.saison || rec.perso) && NOM_GOURMAND.test(norm(rec.nom || ''));
+  const estSage = (rec) => !estGourmand(rec) && (rec.modele === 'bowl' || NOM_SAGE.test(norm(rec.nom || '')) || (['poelee', 'wok', 'mijote', 'curry'].includes(rec.modele) && LEGUMES_SECS.has(rec.prot)));
+  function bonusGourmand(rec, p) {
+    const enfants = ((p.foyer && p.foyer.enfants) || []).length > 0, hiver = saisonCuisine() === 'froide';
+    if (!enfants && !hiver) return 0;
+    let b = 0;
+    if (estGourmand(rec)) b += (hiver ? 1.2 : 0) + (enfants ? 1.8 : 0) + (enfants && hiver ? 0.6 : 0) + (enfants && rec.tags.includes('enfants') ? 0.6 : 0);
+    else if (estSage(rec)) b -= (enfants ? 2.4 : 0) + (hiver ? 0.6 : 0);
+    const leger = (p.objectifs || []).includes('perte') || (p.envie && p.envie.leger);
+    return leger ? b * 0.35 : b;
+  }
   const bonusSaison = (rec) => { const s = saisonRecette(rec); return Math.min(1.6, s.dans.length * 0.8) - s.hors.length * 1.6; };
   /** Les idées de saison gardées par l'utilisateur entrent dans les menus proposés. */
   function saisonActives(ids) {
@@ -670,6 +688,7 @@
     if (p.cuisines.includes(rec.cuisine)) s += 1.5;
     s += bonusMateriel(rec, p, ctx);
     if (p.foyer.enfants.length && p.enfantsMode === 'simple' && rec.tags.includes('enfants')) s += 2;
+    s += bonusGourmand(rec, p);
     if ((p.objectifs.includes('muscle') || p.seancesSport >= 2) && rec.tags.includes('proteines')) s += 2;
     if (p.objectifs.includes('perte') && rec.tags.includes('leger')) s += 2;
     if (p.objectifs.includes('legumes')) s += equilibre(rec).grammesLegumes / 100;
@@ -710,7 +729,7 @@
     // recettes de la bibliothèque : l'utilisateur les a choisies ; elles tournent d'une semaine à l'autre
     if (rec.perso) s += RECENTS.has(rec.id) ? 1.5 : 4.5;
     // variété d'une semaine à l'autre : un plat mangé ou prévu récemment attend un peu (moins pour les favoris)
-    else if (RECENTS.has(rec.id)) s -= ctx.classiques.includes(rec.id) ? 1 : 3;
+    else if (RECENTS.has(rec.id)) s -= ctx.classiques.includes(rec.id) ? 1 : 3 + Math.max(0, bonusGourmand(rec, p)); // (un plat gourmand récent perd son bonus : on en propose d'autres)
     // … et un plat qui y RESSEMBLE aussi : même plat avec une autre épice, même format avec la même protéine
     // (« curry de poulet » puis « curry de poulet aux épinards »), même format avec les mêmes légumes
     if (!rec.perso && !ctx.classiques.includes(rec.id)) {
@@ -986,6 +1005,7 @@
       favoris: (x) => (opts.classiques || []).includes(x.id),
       chaud: (x) => styleRecette(x) === 'chaud',
       // recettes air fryer du catalogue, et les vôtres (ou celles du coach) faites à l'air fryer
+      gourmand: (x) => estGourmand(x),
       airfryer: (x) => (x.equip || []).includes('airfryer') || /air ?fryer|friteuse [àa] air/i.test(x.nom + ' ' + (x.perso ? (x.etapes || []).join(' ') : ''))
     };
     const filtre = FILTRES[opts.filtre];
@@ -1754,7 +1774,7 @@
     THEMES, rituelsSuggeres, propositions, choisirRepas, pourquoi,
     definirPerso, definirGourmand, gourmandises, rechercherPlats, placerRecette, idExtra, motsDe, norm, slug,
     ajouterAuStock, retirerDuStock, consommationRepas, consommationAvecFin, achatArticle, recettesAvecStock, nettoyerStock,
-    ajouterRecettes, definirPrixMagasin, prixReference, sourcePrix, nombreRecettes, definirRecents, preferencesDepuisTexte, fusionPreferences, aVerifier, PEUT_CONTENIR, ressemblance, tropProches, joursMonotones, repetitions, penaliteVariete, saisonRecette, saisonCuisine, styleRecette, moisCourant, definirMois, CALENDRIER, assietteMinceur, recetteAdaptee, enfantsPresents, programmeActif, profilParDefaut, ameliorerSemaine, dedoublonner, definirVariantes, differences, memePlat, portions, organiserRestes, ajouterIngredients, definirSaison, saisonActives, ideesSaison, aCuisiner, nbGamelles, platsGamelle, presence, presenceParDefaut, appliquerPresences, ingredientInterdit, recetteCompatible, recettesCompatibles,
+    ajouterRecettes, definirPrixMagasin, prixReference, sourcePrix, nombreRecettes, definirRecents, preferencesDepuisTexte, fusionPreferences, aVerifier, PEUT_CONTENIR, ressemblance, tropProches, estGourmand, bonusGourmand, joursMonotones, repetitions, penaliteVariete, saisonRecette, saisonCuisine, styleRecette, moisCourant, definirMois, CALENDRIER, assietteMinceur, recetteAdaptee, enfantsPresents, programmeActif, profilParDefaut, ameliorerSemaine, dedoublonner, definirVariantes, differences, memePlat, portions, organiserRestes, ajouterIngredients, definirSaison, saisonActives, ideesSaison, aCuisiner, nbGamelles, platsGamelle, presence, presenceParDefaut, appliquerPresences, ingredientInterdit, recetteCompatible, recettesCompatibles,
     coutPortion, equilibre, genererSemaine, remplacerRepas, listeCourses, analyseBudget,
     ajusterAuBudget, ceSoir, bonusCoach, bilanCoach, optimiserDrives, magasinsDemo, contientViande, coutRepas
   };
