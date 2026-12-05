@@ -227,7 +227,9 @@
   const estGourmand = (rec) => !!rec.reconfort || ['gratin', 'quiche', 'pizza'].includes(rec.modele) || (['maison', 'perso'].includes(rec.modele) || rec.saison || rec.perso) && NOM_GOURMAND.test(norm(rec.nom || ''));
   const estSage = (rec) => !estGourmand(rec) && (rec.modele === 'bowl' || NOM_SAGE.test(norm(rec.nom || '')) || (['poelee', 'wok', 'mijote', 'curry'].includes(rec.modele) && LEGUMES_SECS.has(rec.prot)));
   function bonusGourmand(rec, p) {
-    const enfants = ((p.foyer && p.foyer.enfants) || []).length > 0, hiver = saisonCuisine() === 'froide';
+    // enfants : ceux du foyer, sauf s'ils ne mangent à aucun repas de la semaine (présences)
+    const pres = p.presences && Object.values(p.presences);
+    const enfants = ((p.foyer && p.foyer.enfants) || []).length > 0 && !(pres && pres.length >= 14 && pres.every((x) => !x || !(x.e || []).some(Boolean))), hiver = saisonCuisine() === 'froide';
     if (!enfants && !hiver) return 0;
     let b = 0;
     if (estGourmand(rec)) b += (hiver ? 1.2 : 0) + (enfants ? 1.8 : 0) + (enfants && hiver ? 0.6 : 0) + (enfants && rec.tags.includes('enfants') ? 0.6 : 0);

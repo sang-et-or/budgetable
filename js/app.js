@@ -2759,6 +2759,7 @@
       ${(() => { const auj = ISO(new Date()); if (n.debut !== auj) return `<p class="small" style="margin:0">✓ D’ici là, les plats déjà prévus restent au menu (vous les retrouverez en haut de la semaine).</p>`; const sp = { plan: S.plan, planDu: S.planDu }; const h = new Date().getHours(); const m = ['dejeuner', 'diner'].filter((sl) => !(sl === 'dejeuner' ? h >= 13 : h >= 21)).map((sl) => [sl, repasAncien(sp, auj, sl)]).filter((x) => x[1]); if (!m.length) return ''; return `<label class="case-garder small"><input type="checkbox" data-a="nouvelle-garder" ${n.garderAuj !== false ? 'checked' : ''}> Garder les plats déjà prévus aujourd’hui : ${m.map(([sl, x]) => `${sl === 'dejeuner' ? 'midi' : 'soir'} « ${esc(E.REC[x.recette].nom)} »`).join(', ')}</label>`; })()}
       <p class="small muted" style="margin:0">Votre semaine ira du ${n.repas === 'diner' ? 'dîner du ' : ''}${court(choisi)} au ${court(fin)}. Votre semaine actuelle est gardée : vous pourrez y revenir. Vos goûts, vos favoris et votre placard ne changent pas.</p>
       ${tickets.length ? `<div class="bandeau bandeau-info small" style="margin:0"><span>🧾 ${tickets.length > 1 ? `Les ${tickets.length} tickets de caisse` : 'Le ticket de caisse'} de la semaine actuelle (${tickets.map((x) => `${esc(x.nom)}, ${euros(x.paye)}`).join(' · ')}) ${tickets.length > 1 ? 'seront effacés' : 'sera effacé'} de l’historique. Les prix appris avec ${tickets.length > 1 ? 'eux' : 'lui'} sont gardés.</span></div>` : ''}
+      ${presencesSemaineModifiees() ? `<label class="case small"><input type="checkbox" data-a="nouvelle-presences" ${n.garderPresences !== false ? 'checked' : ''}><span>Garder les mêmes personnes à chaque repas que cette semaine${S.profil.foyer.enfants.length && presencesSansEnfants() ? ' (sans les enfants)' : ''}</span></label>` : ''}
       ${blocRevoir(n)}
       <div class="row" style="gap:8px"><button class="btn btn-plein" data-a="nouvelle-ok">Créer la semaine</button><button class="btn" data-a="nouvelle-annuler">Annuler</button></div>
     </div></div>`;
@@ -4118,6 +4119,20 @@
     if (!pr.a && !enf && !pr.invA && !pr.invE) return '<span class="dehors">Personne</span>';
     return `<span>👤${pr.a}</span>${S.profil.foyer.enfants.length ? `<span>🧒${enf}</span>` : ''}${pr.invA + pr.invE ? `<span class="invites">+${pr.invA + pr.invE}</span>` : ''}`;
   }
+  /** « Garder ces habitudes » : coché si on l'a coché (ou, après rechargement, si des habitudes sont enregistrées). */
+  const garderHabitudes = () => (S.presencesGarder != null ? S.presencesGarder : !!S.profil.presences);
+  /** La semaine en cours a des présences à elle (enfants absents, adulte au travail…) différentes des habitudes. */
+  function presencesSemaineModifiees() {
+    const ps = S.plan && S.plan.presences;
+    if (!ps || !Object.keys(ps).length) return false;
+    return JSON.stringify(ps) !== JSON.stringify(S.profil.presences || {});
+  }
+  function presencesSansEnfants() {
+    const ps = (S.plan && S.plan.presences) || {};
+    let avec = 0;
+    for (let j = 0; j < 7; j++) for (const sl of E.SLOTS) if (presenceDe(j, sl).e.some(Boolean)) avec++;
+    return avec === 0 && Object.keys(ps).length > 0;
+  }
   function changerPresences(modif, message) {
     const pres = { ...((S.plan && S.plan.presences) || S.profil.presences || {}) };
     for (let j = 0; j < 7; j++) for (const sl of E.SLOTS) {
@@ -4128,7 +4143,7 @@
     }
     S.plan.presences = pres;
     S.plan = E.appliquerPresences(S.plan, { ...S.profil, presences: pres }, optsMoteur());
-    if (S.presencesGarder) S.profil.presences = { ...pres };
+    if (garderHabitudes()) S.profil.presences = { ...pres };
     if (message) toast(message);
   }
   function blocPresences() {
@@ -4144,7 +4159,7 @@
         <span role="columnheader"></span><span role="columnheader" class="small muted">Midi</span><span role="columnheader" class="small muted">Soir</span>
         ${ordreJours().map((j) => [E.JOURS[j], j]).map(([jn, j]) => `<span role="rowheader" class="small"><strong>${jn.slice(0, 3)}.</strong></span>${E.SLOTS.map((sl) => { const pr = presenceDe(j, sl); return `<button class="cellule-presence ${S.presenceEdit === j + '-' + sl ? 'sel' : ''}" data-a="presence-editer" data-k="${j}-${sl}" aria-label="${jn} ${sl === 'diner' ? 'soir' : 'midi'} : ${pr.a} adulte${pr.a > 1 ? 's' : ''}${enfants ? `, ${pr.e.filter(Boolean).length} enfant(s)` : ''}${pr.invA + pr.invE ? `, ${pr.invA + pr.invE} invité(s)` : ''}. Modifier">${texteCellule(pr)}</button>`; }).join('')}`).join('')}
       </div>
-      <label class="case small"><input type="checkbox" data-a="presences-garder" ${S.presencesGarder ? 'checked' : ''}><span>Garder ces habitudes pour les semaines suivantes</span></label>
+      <label class="case small"><input type="checkbox" data-a="presences-garder" ${garderHabitudes() ? 'checked' : ''}><span>Garder ces habitudes pour les semaines suivantes</span></label>
       <span class="small muted">Touchez un repas pour l’ajuster. Les portions, les menus et la liste de courses suivent tout seuls.</span>
     </section>`;
   }
@@ -5714,12 +5729,14 @@ Réponds uniquement avec un objet JSON : {"reponse": "ton message", "transmettre
     if (avecSemaine && S.plan) S.plan.jours.forEach((jp) => E.SLOTS.forEach((sl) => { if (jp[sl] && jp[sl].recette) ids.push(jp[sl].recette); }));
     E.definirRecents(ids);
   }
-  function nouvellePlanification(debut) {
+  function nouvellePlanification(debut, presencesGardees) {
     majRecents(true);
     if (S.plan) S.tourEnfant++;
     const gardees = S.plan ? S.plan.jours.map((jp) => jp.gourmand || []) : null;
     const manuelsGardes = S.plan && S.plan.manuels ? S.plan.manuels : null;
-    S.plan = E.genererSemaine(S.profil, { seed: Math.floor(Math.random() * 1e9), notes: S.notes, classiques: S.classiques });
+    const pres = presencesGardees ? { ...presencesGardees } : null;
+    S.plan = E.genererSemaine(pres ? { ...S.profil, presences: pres } : S.profil, { seed: Math.floor(Math.random() * 1e9), notes: S.notes, classiques: S.classiques });
+    if (pres) S.plan.presences = pres;   // qui mange à chaque repas : repris de la semaine d'avant
     majRecents(false);
     if (gardees) S.plan.jours.forEach((jp, j) => { if (gardees[j] && gardees[j].length) jp.gourmand = gardees[j].filter((g) => E.REC[g.recette]); });
     if (manuelsGardes && manuelsGardes.length) S.plan.manuels = manuelsGardes;
@@ -5961,6 +5978,7 @@ Réponds uniquement avec un objet JSON : {"reponse": "ton message", "transmettre
       case 'nouvelle-garder': if (S.nouvelleSemaine) S.nouvelleSemaine.garderAuj = el.checked; break;
       case 'nouvelle-repas': if (S.nouvelleSemaine && (el.dataset.k === 'diner' || dejeunerPossible(S.nouvelleSemaine.debut))) S.nouvelleSemaine.repas = el.dataset.k; break;
       case 'nouvelle-annuler': case 'nouvelle-fond': if (el.dataset.a === 'nouvelle-fond' && ev.target !== el) return; S.nouvelleSemaine = null; break;
+      case 'nouvelle-presences': if (S.nouvelleSemaine) S.nouvelleSemaine.garderPresences = el.checked; break;
       case 'nouvelle-revoir-ouvrir': if (S.nouvelleSemaine) S.nouvelleSemaine.revoirOuvert = !S.nouvelleSemaine.revoirOuvert; break;
       case 'nouvelle-revoir': {
         const n = S.nouvelleSemaine; if (!n) break;
@@ -5990,7 +6008,8 @@ Réponds uniquement avec un objet JSON : {"reponse": "ton message", "transmettre
         const revoir = (S.nouvelleSemaine.revoir || []).filter((r) => E.REC[r]);
         const infosRevoir = {}; semainesARevoir().forEach((w) => w.plats.forEach((x) => { if (!infosRevoir[x.r]) infosRevoir[x.r] = x; }));
         archiverSemaine(ancienne.plan, ancienne.planDu);
-        nouvellePlanification(debut);
+        const presGardees = S.nouvelleSemaine.garderPresences !== false && presencesSemaineModifiees() ? S.plan.presences : null;
+        nouvellePlanification(debut, presGardees);
         if (auDiner) commencerAuDiner();
         S.semainePrecedente = { ...ancienne, tickets: anciens, creeLe: new Date().toISOString() };
         if (debut === ISO(new Date())) garderPlatsAujourdhui(ancienne, garderAuj, auDiner);
