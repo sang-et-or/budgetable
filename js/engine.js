@@ -226,10 +226,10 @@
   // (les plats composés automatiquement — poêlées, pâtes, currys… — ne comptent que par leur famille : gratin, quiche, pizza)
   const estGourmand = (rec) => !!rec.reconfort || ['gratin', 'quiche', 'pizza'].includes(rec.modele) || (['maison', 'perso'].includes(rec.modele) || rec.saison || rec.perso) && NOM_GOURMAND.test(norm(rec.nom || ''));
   const estSage = (rec) => !estGourmand(rec) && (rec.modele === 'bowl' || NOM_SAGE.test(norm(rec.nom || '')) || (['poelee', 'wok', 'mijote', 'curry'].includes(rec.modele) && LEGUMES_SECS.has(rec.prot)));
-  function bonusGourmand(rec, p) {
+  function bonusGourmand(rec, p, repas) {
     // enfants : ceux du foyer, sauf s'ils ne mangent à aucun repas de la semaine (présences)
     const pres = p.presences && Object.values(p.presences);
-    const enfants = ((p.foyer && p.foyer.enfants) || []).length > 0 && !(pres && pres.length >= 14 && pres.every((x) => !x || !(x.e || []).some(Boolean))), hiver = saisonCuisine() === 'froide';
+    const enfants = repas ? repas.enfants : ((p.foyer && p.foyer.enfants) || []).length > 0 && !(pres && pres.length >= 14 && pres.every((x) => !x || !(x.e || []).some(Boolean))), hiver = saisonCuisine() === 'froide';
     if (!enfants && !hiver) return 0;
     let b = 0;
     if (estGourmand(rec)) b += (hiver ? 1.2 : 0) + (enfants ? 1.8 : 0) + (enfants && hiver ? 0.6 : 0) + (enfants && rec.tags.includes('enfants') ? 0.6 : 0);
@@ -237,6 +237,7 @@
     const leger = (p.objectifs || []).includes('perte') || !!p.coach || (p.envie && p.envie.leger);
     // objectif minceur : sans enfants, le bonus reste discret ; avec des enfants, les plats restent gourmands pour toute la famille
     // (l'assiette de l'adulte est allégée à part : moins de féculents et de fromage, plus de légumes)
+    if (repas && repas.sansAdulte) return b + (estGourmand(rec) ? 1 : 0); // repas des enfants seuls : pas de minceur
     return leger ? b * (enfants ? 0.9 : 0.35) : b;
   }
   const bonusSaison = (rec) => { const s = saisonRecette(rec); return Math.min(1.6, s.dans.length * 0.8) - s.hors.length * 1.6; };
@@ -600,7 +601,7 @@
     if (p.coach === 'minceur') {
       const pr = p.programme && p.programme.cibleRepas ? p.programme : null;
       const cr = pr ? pr.cibleRepas : 550;
-      const famille = pr && p.foyer.enfants.length > 0;
+      const famille = p.foyer.enfants.length > 0;   // l'assiette de l'adulte est allégée à part (programme ou non)
       // avec des enfants : on juge le plat sur l'assiette adaptée de l'adulte, et on garde des plats familiaux
       const kcal = famille ? ((N.de(recetteAdaptee(rec, assietteMinceur(rec)), ING) || n).kcal) : n.kcal;
       let s = kcal <= cr ? 3 : kcal <= cr * 1.13 ? 1 : -(kcal - cr * 1.13) / 40;
@@ -687,12 +688,16 @@
   }
   function score(rec, p, ctx, r) {
     let s = r() * 3;
-    s += bonusCoach(rec, p) * (p.foyer.enfants.length ? 0.8 : 1.6); // en famille, le coach ne doit pas transformer le repas de tous en plat minceur
+    // repas sans adulte (les enfants seuls le midi) : pas de coach minceur ; en famille, il pèse moins (assiette adulte allégée à part)
+    const tablee = ctx.jour != null && ctx.slot ? presence(p, ctx.jour, ctx.slot) : null;
+    const sansAdulte = tablee && !tablee.a && !tablee.invA && tablee.e.some(Boolean);
+    const avecEnfants = tablee ? tablee.e.some(Boolean) || tablee.invE > 0 : p.foyer.enfants.length > 0;
+    if (!sansAdulte) s += bonusCoach(rec, p) * (avecEnfants ? 0.6 : 1.6);
+    s += bonusGourmand(rec, p, tablee ? { enfants: avecEnfants, sansAdulte } : null);
     s += rec.perso ? Math.max(0, bonusSaison(rec)) : bonusSaison(rec) + bonusStyleSaison(rec);
     if (p.cuisines.includes(rec.cuisine)) s += 1.5;
     s += bonusMateriel(rec, p, ctx);
     if (p.foyer.enfants.length && p.enfantsMode === 'simple' && rec.tags.includes('enfants')) s += 2;
-    s += bonusGourmand(rec, p);
     if ((p.objectifs.includes('muscle') || p.seancesSport >= 2) && rec.tags.includes('proteines')) s += 2;
     if (p.objectifs.includes('perte') && rec.tags.includes('leger')) s += 2;
     if (p.objectifs.includes('legumes')) s += equilibre(rec).grammesLegumes / 100;
@@ -952,7 +957,9 @@
         const liste = varierJour(limiterFamilles(filtreTheme(candidats(p, j, slot, ctx, aujourdHui), theme, ctx), p, ctx), aujourdHui);
         if (!liste.length) { jourPlan[slot] = null; alertes.push(`Aucune recette compatible pour ${JOURS[j]} (${slot}).`); continue; }
         let best = null, bestS = -Infinity;
+        ctx.jour = j; ctx.slot = slot;
         for (const rec of liste) { const s = score(rec, p, ctx, r); if (s > bestS) { bestS = s; best = rec; } }
+        ctx.jour = null; ctx.slot = null;
         ajouterAuContexte(ctx, best, nb);
         aujourdHui.push(best.id);
         jourPlan[slot] = { recette: best.id, portions: nb };
