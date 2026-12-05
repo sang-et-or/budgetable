@@ -42,7 +42,7 @@ with sync_playwright() as p:
         cases.nth(0).check(); cases.nth(2).check()
         f = page.locator(".fenetre-nouvelle")
         assert "2 cochés" in f.inner_text()
-        assert f.locator("[data-a=nouvelle-revoir]:checked").count() == 2
+        assert f.locator(".revoir-semaine").first.locator("[data-a=nouvelle-revoir]:checked").count() == 2  # (un même plat peut aussi être coché dans une autre semaine)
         # tout cocher / tout décocher pour une semaine
         f.locator("[data-a=nouvelle-revoir-tout]").first.click()
         assert page.locator(".fenetre-nouvelle .revoir-semaine >> nth=0").locator("[data-a=nouvelle-revoir]:checked").count() == n
